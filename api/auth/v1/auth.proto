@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package auth.v1;
+
+option go_package = "VKOpenPlayer/gen/auth/v1;auth1";
+
+import "google/api/annotations.proto";
+
+message StartRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message StartResponse {
+  string registration_id = 1;
+}
+message VerifyRequest{
+  string registration_id =1;
+  string code =2;
+}
+
+message VerifyResponse{
+  string access_token = 1;
+  string refresh_token = 2;
+}
+
+service Auth {
+
+  rpc Verify(VerifyRequest) returns (VerifyResponse){
+  option (google.api.http) = {
+      post: "/v1/auth/verify"
+      body: "*"
+    };
+  }
+
+  rpc Start(StartRequest) returns (StartResponse) {
+    option (google.api.http) = {
+      post: "/v1/auth/start"
+      body: "*"
+    };
+  }
+}

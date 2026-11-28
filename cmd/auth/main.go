@@ -65,6 +65,7 @@ func NewAccessTokenConfig() (*rsa.PublicKey, *rsa.PrivateKey, time.Duration) {
 }
 
 func main() {
+
 	if err := godotenv.Load(".env"); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			log.Fatalf("load .env: %v", err)
@@ -84,7 +85,7 @@ func main() {
 		fmt.Println(err)
 		return
 	}
-	repo := repository.Repository{VerifyDatabase: repository.NewVerifyRepository(pool)}
+	repo := repository.Repository{AuthRepository: repository.NewVerifyRepository(pool)}
 	publicKey, privateKey, TTL := NewAccessTokenConfig()
 	fmt.Println(publicKey)
 	config := JWT.AccessTokenConfig{Key: privateKey, TTL: TTL}

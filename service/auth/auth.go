@@ -5,6 +5,7 @@ import (
 	JWT "VKOpenPlayer/service/auth/JWTTokenLayer"
 	repo "VKOpenPlayer/service/auth/repository"
 	"context"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -64,21 +65,20 @@ type LoginRequest struct {
 
 func (s *AuthService) Login(ctx context.Context, request LoginRequest) (TokenPair, error) {
 
-	select {
-	case <-ctx.Done():
-	default:
-	}
 	//go
 
 	return TokenPair{}, nil
 }
 
 func (s *AuthService) Start(ctx context.Context, r StartRequest) (StartResult, error) {
-	user, err := s.repository.GetRegistration(ctx, r.Login)
+	user, err := s.repository.GetRegistrationByEmail(ctx, r.Login)
 
 	if !errors.Is(err, pgx.ErrNoRows) {
-		if user != nil && !time.Now().Before(user.ExpiredAt) {
-			return StartResult{user.Id}, nil
+		if user != nil {
+
+			if time.Now().Before(user.ExpiredAt) {
+				return StartResult{user.Id}, nil
+			}
 		}
 	}
 
@@ -90,7 +90,7 @@ func (s *AuthService) Start(ctx context.Context, r StartRequest) (StartResult, e
 	if err != nil {
 		return StartResult{}, err
 	}
-	uuid, err := s.repository.CreateUser(ctx, repo.UserRequest{Email: r.Login, Password: string(password), Code: code})
+	uuid, err := s.repository.CreateRegistartion(ctx, repo.RegistrationRequest{Email: r.Login, Password: string(password), Code: code})
 
 	if err != nil {
 		return StartResult{}, err
@@ -104,7 +104,7 @@ func (s *AuthService) Start(ctx context.Context, r StartRequest) (StartResult, e
 }
 
 func (s *AuthService) Verify(ctx context.Context, request VerifyRequest) (TokenPair, error) {
-	user, err := s.repository.GetUser(ctx, request.RegistrationId)
+	user, err := s.repository.GetRegistrationById(ctx, request.RegistrationId)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -112,10 +112,15 @@ func (s *AuthService) Verify(ctx context.Context, request VerifyRequest) (TokenP
 	if user.Code != request.Code {
 		return TokenPair{}, CodeNotEqual
 	}
-	if !time.Now().Before(user.ExpiredAt) {
+	if time.Now().After(user.ExpiredAt) {
 		return TokenPair{}, CodeExpired
 	}
-	accessToken, err := s.tokenService.AccessIssuer.Issue(user.Id)
+	userId, err := s.repository.CreateUser(ctx, repo.UserDTO{Email: user.Email, Hash_password: user.Password})
+	if err != nil {
+		return TokenPair{}, err
+	}
+
+	accessToken, err := s.tokenService.AccessIssuer.Issue(*userId)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -123,5 +128,14 @@ func (s *AuthService) Verify(ctx context.Context, request VerifyRequest) (TokenP
 	if err != nil {
 		return TokenPair{}, err
 	}
+	refreshTokenHash, err := s.hasher.HashRefreshToken(refreshToken)
+	if err != nil {
+		return TokenPair{}, err
+	}
+	err = s.repository.CreateSession(ctx, repo.SessionDTO{UserId: *userId, RefreshToken: hex.EncodeToString(refreshTokenHash)})
+	if err != nil {
+		return TokenPair{}, err
+	}
+
 	return TokenPair{AccessToken: accessToken.Token, RefreshToken: refreshToken}, nil
 }

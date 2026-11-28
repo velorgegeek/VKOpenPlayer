@@ -3,5 +3,6 @@
 docs/
 third_party/
 testgrpc/
-gen/
+.gen/
 .idea/
+

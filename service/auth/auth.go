@@ -12,13 +12,21 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+type LoginRequestError error
+
+var (
+	UserNotExist  = errors.New("UserNotExist")
+	PasswordError = errors.New("PasswordError")
+)
+
 type StartRequestError error
 
 var (
+	UserIsExist        = errors.New("User is exist")
 	NotifyServiceError = errors.New("Notify service errror")
 )
 
-type VerofyRequestError error
+type VerifyRequestError error
 
 var (
 	CodeExpired  = errors.New("Code is expired")
@@ -63,21 +71,53 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
-func (s *AuthService) Login(ctx context.Context, request LoginRequest) (TokenPair, error) {
+func (s *AuthService) Login(ctx context.Context, r LoginRequest) (TokenPair, error) {
+	user, err := s.repository.GetUserByEmail(ctx, r.Login)
+	if err != nil {
+		//
+	}
 
+	if user == nil {
+		return TokenPair{}, UserNotExist
+	}
+
+	isCompare, err := s.hasher.CompareHashAndPassword(user.Hash_password, r.Password)
+	if err != nil {
+		return TokenPair{}, nil
+	}
+	if isCompare != true {
+		return TokenPair{}, PasswordError
+	}
+	accessToken, err := s.tokenService.AccessIssuer.Issue(user.Id)
+
+	if err != nil {
+		return TokenPair{}, err
+	}
+	refreshToken, err := s.tokenService.RefreshGenerator.Generate()
+	if err != nil {
+		return TokenPair{}, err
+	}
 	//go
 
-	return TokenPair{}, nil
+	return TokenPair{AccessToken: accessToken.Token, RefreshToken: refreshToken}, nil
 }
 
 func (s *AuthService) Start(ctx context.Context, r StartRequest) (StartResult, error) {
-	user, err := s.repository.GetRegistrationByEmail(ctx, r.Login)
+
+	userIsExist, err := s.repository.UserExist(ctx, r.Login)
+	if err != nil {
+		//fmt.Println(err)
+	}
+	if userIsExist == true {
+		return StartResult{}, UserIsExist
+	}
+	registrationUser, err := s.repository.GetRegistrationByEmail(ctx, r.Login)
 
 	if !errors.Is(err, pgx.ErrNoRows) {
-		if user != nil {
+		if registrationUser != nil {
 
-			if time.Now().Before(user.ExpiredAt) {
-				return StartResult{user.Id}, nil
+			if time.Now().Before(registrationUser.ExpiredAt) {
+				return StartResult{registrationUser.Id}, nil
 			}
 		}
 	}

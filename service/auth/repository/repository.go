@@ -37,7 +37,9 @@ type SessionDatabase interface {
 }
 
 type UserDatabase interface {
-	CreateUser(ctx context.Context, user UserDTO) error
+	CreateUser(ctx context.Context, user UserDTO) (*string, error)
+	GetUserByEmail(ctx context.Context, email string) (*UserDTO, error)
+	UserExist(ctx context.Context, email string) (bool, error)
 }
 type RegistrationDatabase interface {
 	CreateRegistartion(ctx context.Context, r RegistrationRequest) (*string, error)
@@ -57,6 +59,23 @@ func (a *AuthRepository) CreateSession(ctx context.Context, session SessionDTO) 
 	_, err := a.pool.Exec(ctx, `INSERT INTO sessions (user_id, refresh_token_hash)
 	VALUES ($1,$2) `, session.UserId, session.RefreshToken)
 	return err
+}
+func (a *AuthRepository) UserExist(ctx context.Context, email string) (bool, error) {
+	var UserExist bool
+	result := a.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE login = $1)`, email)
+	if err := result.Scan(&UserExist); err != nil {
+		return false, err
+	}
+	return UserExist, nil
+
+}
+func (a *AuthRepository) GetUserByEmail(ctx context.Context, email string) (*UserDTO, error) {
+	user := UserDTO{}
+	result := a.pool.QueryRow(ctx, `SELECT id, login, hash_password FROM users WHERE login = $1`, email)
+	if err := result.Scan(&user.Id, &user.Email, &user.Hash_password); err != nil {
+		return nil, err
+	}
+	return &user, nil
 }
 func (a *AuthRepository) CreateUser(ctx context.Context, user UserDTO) (*string, error) {
 	var id string
@@ -91,6 +110,7 @@ func (a *AuthRepository) GetRegistrationByEmail(ctx context.Context, email strin
 	return &user, nil
 
 }
+
 func (a *AuthRepository) GetRegistrationById(ctx context.Context, id string) (*RegistrationDTO, error) {
 	result := a.pool.QueryRow(ctx, `SELECT id, email, hash_password, code,expired_at FROM pending_registrations WHERE id = $1 `, id)
 	var user RegistrationDTO

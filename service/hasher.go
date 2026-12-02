@@ -8,7 +8,7 @@ import (
 )
 
 type Hasher interface {
-	CompareHashAndPassword(hashedPassword string, password string) bool
+	CompareHashAndPassword(hashedPassword string, password string) (bool,error)
 	HashPassword(password string) ([]byte, error)
 	HashRefreshToken(token string) ([]byte, error)
 }
@@ -27,12 +27,12 @@ func (h *HasherPassword) HashRefreshToken(token string) ([]byte, error) {
 	}
 	return sha[:], nil
 }
-func (h *HasherPassword) CompareHashAndPassword(hashedPassword string, password string) bool {
+func (h *HasherPassword) CompareHashAndPassword(hashedPassword string, password string) (bool, error) {
 	err := bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password))
 	if err != nil {
-		return false
+		return false, err
 	}
-	return true
+	return true, nil
 }
 func (h *HasherPassword) HashPassword(password string) ([]byte, error) {
 	return bcrypt.GenerateFromPassword([]byte(password), h.cost)
